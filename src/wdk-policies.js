@@ -14,6 +14,7 @@
 'use strict'
 
 import PolicyEngine from './policy-engine.js'
+import { PolicyConfigurationError } from './policy-error.js'
 
 /** @typedef {import('@tetherto/wdk').default} WDK */
 /** @typedef {import('./index.js').Policy} Policy */
@@ -63,8 +64,15 @@ export default class WdkPolicies {
    * @param {WDK} wdk - The WDK instance whose accounts the plugin governs.
    * @param {...string} blockchains - The wallet identifiers, as passed to `registerWallet`.
    * @returns {WdkPolicies} The plugin, for chaining.
+   * @throws {PolicyConfigurationError} If any of the wallets is not registered on `wdk`; nothing is attached then.
    */
   attach (wdk, ...blockchains) {
+    for (const blockchain of blockchains) {
+      if (!this._hasWallet(wdk, blockchain)) {
+        throw new PolicyConfigurationError(`attach: no wallet registered with identifier '${blockchain}'.`)
+      }
+    }
+
     const attached = this._attached.get(wdk) ?? new Set()
 
     this._attached.set(wdk, attached)
@@ -80,6 +88,23 @@ export default class WdkPolicies {
     }
 
     return this
+  }
+
+  /**
+   * Tells whether a wallet is registered on a WDK instance. Core has no public way to ask yet, so this falls back to
+   * its wallet map, and treats a wallet it cannot find as not registered.
+   *
+   * @private
+   * @param {WDK} wdk - The WDK instance.
+   * @param {string} blockchain - The wallet identifier.
+   * @returns {boolean} True if the wallet is registered.
+   */
+  _hasWallet (wdk, blockchain) {
+    if (typeof wdk.hasWallet === 'function') {
+      return wdk.hasWallet(blockchain)
+    }
+
+    return wdk._wallets instanceof Map && wdk._wallets.has(blockchain)
   }
 
   /**

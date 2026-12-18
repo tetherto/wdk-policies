@@ -28,8 +28,11 @@ export default class WdkPolicies {
      * @param {WDK} wdk - The WDK instance whose accounts the plugin governs.
      * @param {...string} blockchains - The wallet identifiers, as passed to `registerWallet`.
      * @returns {WdkPolicies} The plugin, for chaining.
+     * @throws {PolicyConfigurationError} If any of the wallets is not registered on `wdk`; nothing is attached then.
      */
     attach(wdk: WDK, ...blockchains: string[]): WdkPolicies;
+    /** @private */
+    private _hasWallet;
     /**
      * Registers one or more policies. Calls stack; if a policy with the same id is registered twice into the same
      * binding, the second call replaces the first. A call already being evaluated may still finish under the earlier

@@ -146,6 +146,29 @@ describe('WdkPolicies', () => {
       expect(sendTransactionMock).toHaveBeenCalledWith({ to: RECIPIENT, value: 500n })
       expect(result).toEqual({ hash: DUMMY_TX_HASH })
     })
+
+    test('should throw if a wallet is not registered on the wdk', () => {
+      const policies = new WdkPolicies()
+
+      expect(() => policies.attach(wdk, 'etherium')).toThrow(PolicyConfigurationError)
+      expect(() => policies.attach(wdk, 'etherium')).toThrow("attach: no wallet registered with identifier 'etherium'.")
+    })
+
+    test('should attach none of the wallets if one of them is not registered', async () => {
+      const registerMiddlewareSpy = jest.spyOn(wdk, 'registerMiddleware')
+
+      const policies = new WdkPolicies()
+
+      expect(() => policies.attach(wdk, 'ethereum', 'etherium')).toThrow(PolicyConfigurationError)
+      expect(registerMiddlewareSpy).not.toHaveBeenCalled()
+      expect(() => policies.register(SMALL_SENDS)).toThrow("registerPolicy: no wallet registered with identifier 'ethereum'.")
+    })
+
+    test('should throw if a wallet was disposed from the wdk', () => {
+      wdk.dispose(['ton'])
+
+      expect(() => new WdkPolicies().attach(wdk, 'ton')).toThrow("attach: no wallet registered with identifier 'ton'.")
+    })
   })
 
   describe('register', () => {
