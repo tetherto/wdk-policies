@@ -14,8 +14,11 @@
  *   proxy).
  * - Inside the original method, `this.someOtherMethod()` resolves on the
  *   underlying account — bypassing the proxy entirely. SDK code that holds
- *   a direct reference to the underlying account (which is how protocol
- *   packages are constructed) is also unaffected.
+ *   a direct reference to the underlying account is also unaffected. A
+ *   protocol built against the proxy is not such code: one registered with
+ *   `account.registerProtocol`, and an x402 protocol however it was
+ *   registered (core builds it on the account that asked for it), has its
+ *   own account calls evaluated too.
  * - Only access through the proxy goes through policy evaluation.
  *
  * This works identically on every JavaScript runtime that supports `Proxy`

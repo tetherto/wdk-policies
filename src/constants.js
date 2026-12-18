@@ -75,6 +75,7 @@ export const DEFAULT_POLICY_EXCLUSIONS = Object.freeze([
   'getUserOperationReceipt',
   'getUtxosForDepositAddress',
   'getVersion',
+  'getX402Protocol',
   'isDeployed',
   'isReadyToExecute',
   'quoteBorrow',

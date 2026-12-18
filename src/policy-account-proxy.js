@@ -43,7 +43,8 @@ const PROTOCOL_CATEGORIES = {
   getLendingProtocol: 'lending',
   getFiatProtocol: 'fiat',
   getSwidgeProtocol: 'swidge',
-  getSdaProtocol: 'sda'
+  getSdaProtocol: 'sda',
+  getX402Protocol: 'x402'
 }
 
 const PROTOCOL_GETTERS = Object.keys(PROTOCOL_CATEGORIES)
@@ -229,8 +230,11 @@ function collectTrustedFunctions (subject, governedMethods) {
  *   proxy).
  * - Inside the original method, `this.someOtherMethod()` resolves on the
  *   underlying account — bypassing the proxy entirely. SDK code that holds
- *   a direct reference to the underlying account (which is how protocol
- *   packages are constructed) is also unaffected.
+ *   a direct reference to the underlying account is also unaffected. A
+ *   protocol built against the proxy is not such code: one registered with
+ *   `account.registerProtocol`, and an x402 protocol however it was
+ *   registered (core builds it on the account that asked for it), has its
+ *   own account calls evaluated too.
  * - Only access through the proxy goes through policy evaluation.
  *
  * This works identically on every JavaScript runtime that supports `Proxy`
@@ -418,9 +422,10 @@ function wrapProtocolInProxy (protocol, ctx) {
  * Builds the `simulate` mirror: a method per governed operation that evaluates
  * policy without executing. Since it never runs the operation, it only checks
  * the operation named, not the account calls that operation would make at run
- * time. (For a protocol added via `account.registerProtocol` a real call does
- * evaluate those internal calls too; a `wdk.registerProtocol` protocol runs on
- * the raw account, so its internal calls are not evaluated.)
+ * time. (For a protocol added via `account.registerProtocol`, or an x402
+ * protocol registered either way, a real call does evaluate those internal
+ * calls too; any other `wdk.registerProtocol` protocol runs on the raw
+ * account, so its internal calls are not evaluated.)
  *
  * @param {string[]} methodNames - The governed operation names to mirror.
  * @param {EnforcementContext} ctx - The per-account enforcement state.

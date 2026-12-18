@@ -47,7 +47,7 @@ All 58 `wdk-*` repos under `tetherto` at audit time. "Surface" means account or 
 | Repo | Accounts? | Protocols? | Notes |
 |---|---|---|---|
 | wdk | no | no | This package (wdk-core). Hosts the policy engine; installs `registerProtocol` + protocol getters onto accounts — see Section B. |
-| wdk-wallet | yes (interfaces) | yes (bases) | `IWalletAccount*`, `WalletAccountReadOnly`, and all six protocol base classes. |
+| wdk-wallet | yes (interfaces) | yes (bases) | `IWalletAccount*`, `WalletAccountReadOnly`, and all seven protocol base classes. |
 | wdk-wallet-aptos | yes | no | |
 | wdk-wallet-btc | yes | no | |
 | wdk-wallet-evm | yes | no | |
@@ -121,7 +121,7 @@ Accessors (`get index`, `get path`, `get keyPair`, `get address`) are omitted th
 LIFECYCLE (must be excluded or the engine cannot compose):
   registerProtocol
   getBridgeProtocol, getFiatProtocol, getLendingProtocol,
-  getSdaProtocol, getSwapProtocol, getSwidgeProtocol
+  getSdaProtocol, getSwapProtocol, getSwidgeProtocol, getX402Protocol
 ```
 
 These are not wallet methods, but under deny-by-default the proxy sees them like any other callable. Governing them would deny `account.getSwapProtocol('velora')` and make protocol access impossible. `simulate` is an object, not a function, so it is never intercepted.
@@ -164,6 +164,8 @@ ISdaProtocol / SdaProtocol
         getTransfers, getTransfersByRecipient, quoteDeposit
   WRITE: createDepositAddress, disableDepositAddress, recoverDepositAddress,
          renewDepositAddress
+IX402Protocol / X402Protocol
+  WRITE: authorizePayment
 ```
 
 `deriveDepositAddress` is a pure derivation used to verify or recover an address ("derive + compare" per its JSDoc) and creates nothing; `createDepositAddress` is the state-creating sibling and stays governed.
@@ -354,7 +356,7 @@ These are not collisions, but they are the failure modes a future re-audit is mo
 
 ## Section D — Proposed `DEFAULT_POLICY_EXCLUSIONS`
 
-Union of READ and LIFECYCLE across every audited package, minus collisions (none) and minus the three flagged in Section C. 74 entries, sorted.
+Union of READ and LIFECYCLE across every audited package, minus collisions (none) and minus the three flagged in Section C. 75 entries, sorted.
 
 ```js
 export const DEFAULT_POLICY_EXCLUSIONS = Object.freeze([
@@ -409,6 +411,7 @@ export const DEFAULT_POLICY_EXCLUSIONS = Object.freeze([
   'getUserOperationReceipt',
   'getUtxosForDepositAddress',
   'getVersion',
+  'getX402Protocol',
   'isDeployed',
   'isReadyToExecute',
   'quoteBorrow',
@@ -435,7 +438,7 @@ export const DEFAULT_POLICY_EXCLUSIONS = Object.freeze([
 ])
 ```
 
-`registerProtocol` and the six `get*Protocol` getters are wdk-core's own additions to the account surface, not wallet methods. They must be excluded or protocol access is denied on every governed account. `toReadOnlyAccount` must be excluded because the engine calls it to build the condition context — governing it would deadlock evaluation against itself.
+`registerProtocol` and the seven `get*Protocol` getters are wdk-core's own additions to the account surface, not wallet methods. They must be excluded or protocol access is denied on every governed account. `toReadOnlyAccount` must be excluded because the engine calls it to build the condition context — governing it would deadlock evaluation against itself.
 
 ### What this list newly governs
 

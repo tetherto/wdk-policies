@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals'
 
 import WalletManager from '@tetherto/wdk-wallet'
 
-import { BridgeProtocol, LendingProtocol, SdaProtocol, SwapProtocol, SwidgeProtocol } from '@tetherto/wdk-wallet/protocols'
+import { BridgeProtocol, LendingProtocol, SdaProtocol, SwapProtocol, SwidgeProtocol, X402Protocol } from '@tetherto/wdk-wallet/protocols'
 
 import WDK, { DEFAULT_POLICY_EXCLUSIONS, DENIAL_CODES, PolicyConfigurationError, PolicyViolationError } from './legacy-wdk.js'
 
@@ -2625,6 +2625,175 @@ wdk.registerPolicy({
   })
 
   // -------------------------------------------------------------------------
+  // x402
+  // -------------------------------------------------------------------------
+
+  describe('x402', () => {
+    const ORIGIN = 'https://seller.example'
+    const signTypedDataMock = jest.fn()
+    const authorizeSpy = jest.fn()
+
+    class TestX402 extends X402Protocol {
+      async authorizePayment (request) {
+        authorizeSpy(request, this._account)
+
+        const signature = await this._account.signTypedData(request.typedData)
+
+        return { status: 'signed', signature, entry: {} }
+      }
+    }
+
+    const allowAuthorize = { name: 'allow-authorize', operation: 'authorizePayment', action: 'ALLOW', conditions: [] }
+    const allowSign = { name: 'allow-sign', operation: 'signTypedData', action: 'ALLOW', conditions: [] }
+
+    const buildRequest = (overrides = {}) => ({
+      intent: { origin: ORIGIN, payTo: RECIPIENT, amount: 20000n, network: 'eip155:84532', ...overrides },
+      fingerprint: '0xfp',
+      typedData: { domain: {}, types: {}, primaryType: 'TransferWithAuthorization', message: { to: RECIPIENT, value: 20000n } },
+      observedBalance: 100000n
+    })
+
+    // `path` is how the protocol is registered: on the account, or on the WDK instance.
+    const setup = async (path, rules) => {
+      const raw = buildAccount(PATH_DEFAULT, { signTypedData: signTypedDataMock })
+
+      getAccountMock.mockResolvedValue(raw)
+
+      wdk.registerWallet('ethereum', WalletManagerMock, {})
+
+      if (path === 'wdk') wdk.registerProtocol('ethereum', 'pay', TestX402, {})
+
+      if (rules) wdk.registerPolicy({ id: 'p-x402', name: 'p-x402', scope: 'project', rules })
+
+      const account = await wdk.getAccount('ethereum', 0)
+
+      if (path === 'account') account.registerProtocol('pay', TestX402, {})
+
+      return { account, raw }
+    }
+
+    beforeEach(() => {
+      signTypedDataMock.mockReset().mockResolvedValue(DUMMY_SIGNATURE)
+      authorizeSpy.mockReset()
+    })
+
+    describe.each([['account'], ['wdk']])('registered via %s.registerProtocol', (path) => {
+      test('the x402 protocol is built on the governed account, not the raw one', async () => {
+        const { account, raw } = await setup(path, [allowAuthorize, allowSign])
+
+        // Awaited so that a getter denied as a governed method (a rejected Promise) fails this test instead of crashing the run on an unhandled rejection.
+        const protocol = await account.getX402Protocol('pay')
+
+        expect(protocol._account).toBeUndefined()
+
+        await protocol.authorizePayment(buildRequest())
+
+        expect(authorizeSpy.mock.calls[0][1]).toBe(account)
+        expect(authorizeSpy.mock.calls[0][1]).not.toBe(raw)
+        expect(signTypedDataMock).toHaveBeenCalledTimes(1)
+      })
+
+      test('an origin rule allows its origin and denies another', async () => {
+        const originRule = { name: 'allow-origin', operation: 'authorizePayment', action: 'ALLOW', conditions: [({ args }) => args[0].intent.origin === ORIGIN] }
+        const { account } = await setup(path, [originRule, allowSign])
+        const protocol = await account.getX402Protocol('pay')
+
+        const allowed = await protocol.authorizePayment(buildRequest())
+
+        expect(allowed.status).toBe('signed')
+        expect(authorizeSpy).toHaveBeenCalledTimes(1)
+
+        authorizeSpy.mockClear()
+        signTypedDataMock.mockClear()
+
+        const err = await catchAsync(() => protocol.authorizePayment(buildRequest({ origin: 'https://evil.example' })))
+
+        expect(err.name).toBe('PolicyViolationError')
+        expect(err.operation).toBe('authorizePayment')
+        expect(err.code).toBe('GOVERNED_BUT_UNMATCHED')
+        expect(authorizeSpy).not.toHaveBeenCalled()
+        expect(signTypedDataMock).not.toHaveBeenCalled()
+      })
+
+      test('the condition receives the amount as a bigint', async () => {
+        let seen
+        const amountRule = {
+          name: 'cap-amount',
+          operation: 'authorizePayment',
+          action: 'ALLOW',
+          conditions: [({ args }) => { seen = typeof args[0].intent.amount; return args[0].intent.amount <= 20000n }]
+        }
+        const { account } = await setup(path, [amountRule, allowSign])
+        const protocol = await account.getX402Protocol('pay')
+
+        const allowed = await protocol.authorizePayment(buildRequest({ amount: 20000n }))
+
+        expect(seen).toBe('bigint')
+        expect(allowed.status).toBe('signed')
+
+        const err = await catchAsync(() => protocol.authorizePayment(buildRequest({ amount: 20001n })))
+
+        expect(err.name).toBe('PolicyViolationError')
+        expect(signTypedDataMock).toHaveBeenCalledTimes(1)
+      })
+
+      test('a signTypedData DENY fails from inside authorizePayment with its cause intact', async () => {
+        const denySign = { name: 'deny-sign', operation: 'signTypedData', action: 'DENY', conditions: [] }
+        const { account } = await setup(path, [allowAuthorize, denySign])
+        const protocol = await account.getX402Protocol('pay')
+
+        const err = await catchAsync(() => protocol.authorizePayment(buildRequest()))
+
+        expect(err.name).toBe('PolicyViolationError')
+        expect(err.operation).toBe('signTypedData')
+        expect(err.policyId).toBe('p-x402')
+        expect(err.ruleName).toBe('deny-sign')
+        expect(err.code).toBe('RULE_DENIED')
+        expect(authorizeSpy).toHaveBeenCalledTimes(1)
+        expect(signTypedDataMock).not.toHaveBeenCalled()
+      })
+
+      test('without policies the protocol is returned unwrapped and runs', async () => {
+        const { account, raw } = await setup(path)
+        const protocol = await account.getX402Protocol('pay')
+
+        const result = await protocol.authorizePayment(buildRequest())
+
+        expect(protocol).toBeInstanceOf(TestX402)
+        expect(protocol._account).toBe(raw)
+        expect(result.status).toBe('signed')
+      })
+
+      test('simulate evaluates authorizePayment without running it or signTypedData', async () => {
+        const originRule = { name: 'allow-origin', operation: 'authorizePayment', action: 'ALLOW', conditions: [({ args }) => args[0].intent.origin === ORIGIN] }
+        const { account } = await setup(path, [originRule])
+        const simulated = account.simulate.getX402Protocol('pay')
+
+        const allowed = await simulated.authorizePayment(buildRequest())
+        const denied = await simulated.authorizePayment(buildRequest({ origin: 'https://evil.example' }))
+
+        expect(allowed.decision).toBe('ALLOW')
+        expect(denied.decision).toBe('DENY')
+        expect(authorizeSpy).not.toHaveBeenCalled()
+        expect(signTypedDataMock).not.toHaveBeenCalled()
+
+        // The signature is simulated on its own: here there is no signTypedData rule.
+        const simulatedSign = await account.simulate.signTypedData(buildRequest().typedData)
+
+        expect(simulatedSign.decision).toBe('DENY')
+        expect(simulatedSign.code).toBe('NO_APPLICABLE_RULE')
+
+        // The real call is still denied at the signature: simulate does not see the nested signTypedData.
+        const protocol = await account.getX402Protocol('pay')
+        const err = await catchAsync(() => protocol.authorizePayment(buildRequest()))
+
+        expect(err.operation).toBe('signTypedData')
+        expect(err.code).toBe('NO_APPLICABLE_RULE')
+      })
+    })
+  })
+
+  // -------------------------------------------------------------------------
   // Context object
   // -------------------------------------------------------------------------
 
@@ -3953,15 +4122,15 @@ wdk.registerPolicy({
 
       expect(occurrences).toEqual(['getBalance'])
       expect(resolved).toContain('syncWalletBalance')
-      expect(resolved.length).toBe(75)
+      expect(resolved.length).toBe(76)
     })
 
     test('an empty or omitted policyExclusions resolves to exactly the defaults', () => {
       const emptyWdk = new WDK(SEED_PHRASE, { policyExclusions: [] })
       const omittedWdk = new WDK(SEED_PHRASE)
 
-      expect(emptyWdk.getPolicyExclusions().length).toBe(74)
-      expect(omittedWdk.getPolicyExclusions().length).toBe(74)
+      expect(emptyWdk.getPolicyExclusions().length).toBe(75)
+      expect(omittedWdk.getPolicyExclusions().length).toBe(75)
       expect(emptyWdk.getPolicyExclusions()).toEqual(omittedWdk.getPolicyExclusions())
     })
 
