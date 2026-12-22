@@ -24,7 +24,10 @@ export default class LegacyWDK extends WDK {
 
     this._legacyWallets = new Set()
 
-    this._core = { registerMiddleware: (blockchain, middleware) => super.registerMiddleware(blockchain, middleware) }
+    this._core = {
+      registerMiddleware: (blockchain, middleware) => super.registerMiddleware(blockchain, middleware),
+      hasWallet: (blockchain) => this._wallets.has(blockchain)
+    }
   }
 
   registerWallet (blockchain, WalletManager, config) {
