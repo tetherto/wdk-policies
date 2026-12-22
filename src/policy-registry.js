@@ -73,7 +73,7 @@ export default class PolicyRegistry {
       // Tag the cloned policy with its wallet restriction for later filtering.
       // undefined means "applies to every wallet".
       cloned._wallets = wallets
-      replaceById(this._project, cloned)
+      this._project = placeProjectPolicy(this._project, cloned)
 
       return
     }
@@ -217,6 +217,38 @@ function replaceById (list, policy) {
   } else {
     list[i] = policy
   }
+}
+
+function placeProjectPolicy (list, policy) {
+  const next = []
+  let placed = false
+
+  for (const existing of list) {
+    const bothGlobal = existing._wallets === undefined && policy._wallets === undefined
+    const overlaps = existing.id === policy.id &&
+      (bothGlobal || Boolean(existing._wallets?.some((w) => policy._wallets?.includes(w))))
+
+    if (!overlaps) {
+      next.push(existing)
+      continue
+    }
+
+    if (!placed) {
+      next.push(policy)
+      placed = true
+    }
+
+    const remaining = existing._wallets?.filter((w) => !policy._wallets.includes(w)) ?? []
+    if (remaining.length > 0) {
+      next.push({ ...existing, _wallets: remaining })
+    }
+  }
+
+  if (!placed) {
+    next.push(policy)
+  }
+
+  return next
 }
 
 function clonePolicy (policy) {

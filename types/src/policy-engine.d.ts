@@ -188,7 +188,7 @@ export type AccountIdentifier = string | number | AddressIdentifier;
  */
 export type Policy = {
     /**
-     * - Unique identifier within an engine. Re-registering the same id replaces the prior policy in the same wallet bucket.
+     * - Unique identifier within an engine. Re-registering the same id replaces the prior policy on each wallet both name. A global policy and a wallet-bound policy with the same id are independent, and both apply.
      */
     id: string;
     /**

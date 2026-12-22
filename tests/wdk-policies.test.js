@@ -6,7 +6,7 @@ import WalletManager from '@tetherto/wdk-wallet'
 
 import WDK from '@tetherto/wdk'
 
-import WdkPolicies, { DEFAULT_POLICY_EXCLUSIONS, PolicyConfigurationError } from '../index.js'
+import WdkPolicies, { DEFAULT_POLICY_EXCLUSIONS, PolicyConfigurationError, PolicyViolationError } from '../index.js'
 
 const SEED_PHRASE = 'cook voyage document eight skate token alien guide drink uncle term abuse'
 
@@ -154,6 +154,106 @@ describe('WdkPolicies', () => {
 
       expect(() => policies.register({ ...SMALL_SENDS, wallet: 'ton' })).toThrow(PolicyConfigurationError)
       expect(() => policies.register({ ...SMALL_SENDS, wallet: 'ton' })).toThrow("registerPolicy: no wallet registered with identifier 'ton'.")
+    })
+
+    test('should keep independent project policies with the same id bound to different wallets', async () => {
+      const policies = new WdkPolicies().attach(wdk, 'ethereum').attach(wdk, 'ton')
+
+      policies.register([
+        { ...SMALL_SENDS, id: 'shared-id', wallet: 'ethereum' },
+        { ...SMALL_SENDS, id: 'shared-id', wallet: 'ton' }
+      ])
+
+      const ethAccount = await wdk.getAccount('ethereum', 0)
+      const tonAccount = await wdk.getAccount('ton', 0)
+
+      await expect(ethAccount.sendTransaction({ to: RECIPIENT, value: 500n })).rejects.toThrow(PolicyViolationError)
+      await expect(tonAccount.sendTransaction({ to: RECIPIENT, value: 500n })).rejects.toThrow(PolicyViolationError)
+    })
+
+    test('should keep a global project policy and a wallet-bound policy with the same id independent', async () => {
+      const policies = new WdkPolicies().attach(wdk, 'ethereum').attach(wdk, 'ton')
+
+      policies.register([
+        { ...SMALL_SENDS, id: 'shared-id', wallet: undefined },
+        {
+          id: 'shared-id',
+          name: 'Allow larger sends on ton',
+          scope: 'project',
+          wallet: 'ton',
+          rules: [{ name: 'allow-large', operation: 'sendTransaction', action: 'ALLOW', conditions: [] }]
+        }
+      ])
+
+      const ethAccount = await wdk.getAccount('ethereum', 0)
+      const tonAccount = await wdk.getAccount('ton', 0)
+
+      await expect(ethAccount.sendTransaction({ to: RECIPIENT, value: 500n })).rejects.toThrow(PolicyViolationError)
+      const tonResult = await tonAccount.sendTransaction({ to: RECIPIENT, value: 500n })
+      expect(tonResult).toEqual({ hash: DUMMY_TX_HASH })
+    })
+
+    test('should replace in place when re-registering the same id for the same wallet binding', async () => {
+      const policies = new WdkPolicies().attach(wdk, 'ethereum').attach(wdk, 'ton')
+
+      policies.register([
+        {
+          id: 'shared-id',
+          name: 'Allow all on both',
+          scope: 'project',
+          wallet: ['ethereum', 'ton'],
+          rules: [{ name: 'allow-all', operation: 'sendTransaction', action: 'ALLOW', conditions: [] }]
+        },
+        { ...SMALL_SENDS, id: 'shared-id', wallet: ['ton', 'ethereum'] }
+      ])
+
+      const ethAccount = await wdk.getAccount('ethereum', 0)
+      const tonAccount = await wdk.getAccount('ton', 0)
+      await expect(ethAccount.sendTransaction({ to: RECIPIENT, value: 500n })).rejects.toThrow(PolicyViolationError)
+      await expect(tonAccount.sendTransaction({ to: RECIPIENT, value: 500n })).rejects.toThrow(PolicyViolationError)
+    })
+
+    test('should replace only the overlapping wallet when tightening a multi-wallet project policy', async () => {
+      const policies = new WdkPolicies().attach(wdk, 'ethereum').attach(wdk, 'ton')
+
+      policies.register([
+        {
+          id: 'shared-id',
+          name: 'Allow all on both',
+          scope: 'project',
+          wallet: ['ethereum', 'ton'],
+          rules: [{ name: 'allow-all', operation: 'sendTransaction', action: 'ALLOW', conditions: [] }]
+        },
+        { ...SMALL_SENDS, id: 'shared-id', wallet: 'ton' }
+      ])
+
+      const ethAccount = await wdk.getAccount('ethereum', 0)
+      const tonAccount = await wdk.getAccount('ton', 0)
+
+      const ethResult = await ethAccount.sendTransaction({ to: RECIPIENT, value: 500n })
+      expect(ethResult).toEqual({ hash: DUMMY_TX_HASH })
+      await expect(tonAccount.sendTransaction({ to: RECIPIENT, value: 500n })).rejects.toThrow(PolicyViolationError)
+    })
+
+    test('should not leave duplicate bindings after disposing one wallet from a multi-wallet policy', async () => {
+      const policies = new WdkPolicies().attach(wdk, 'ethereum').attach(wdk, 'ton')
+
+      policies.register([
+        { ...SMALL_SENDS, id: 'shared-id', wallet: ['ethereum', 'ton'] },
+        {
+          id: 'shared-id',
+          name: 'Allow all on ton',
+          scope: 'project',
+          wallet: 'ton',
+          rules: [{ name: 'allow-all', operation: 'sendTransaction', action: 'ALLOW', conditions: [] }]
+        }
+      ])
+
+      policies.dispose(['ethereum'])
+      policies.register({ ...SMALL_SENDS, id: 'shared-id', wallet: 'ton' })
+
+      const tonAccount = await wdk.getAccount('ton', 0)
+      await expect(tonAccount.sendTransaction({ to: RECIPIENT, value: 500n })).rejects.toThrow(PolicyViolationError)
     })
   })
 

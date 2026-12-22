@@ -104,7 +104,7 @@ import {
  * wallets/accounts, and carries an ordered list of rules.
  *
  * @typedef {Object} Policy
- * @property {string} id - Unique identifier within an engine. Re-registering the same id replaces the prior policy in the same wallet bucket.
+ * @property {string} id - Unique identifier within an engine. Re-registering the same id replaces the prior policy on each wallet both name. A global policy and a wallet-bound policy with the same id are independent, and both apply.
  * @property {string} name - Human-readable label.
  * @property {PolicyScope} scope - Whether the policy applies to all accounts on the wallet(s) (`project`) or a specific subset (`account`).
  * @property {string | string[]} [wallet] - The wallet identifier(s) this policy binds to. Each entry must match a string previously passed to `wdk.registerWallet`. For `scope: 'project'`, omitting `wallet` applies the policy across every registered wallet; providing one or more narrows it to those wallets. For `scope: 'account'`, `wallet` is required.
