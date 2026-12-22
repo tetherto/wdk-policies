@@ -69,11 +69,13 @@ const result = await account.simulate.sendTransaction({ to: '0x…', value: 1n }
 | `wdk.dispose(blockchains)` cleared the policies too | `policies.dispose(blockchains)` |
 | `import { PolicyViolationError, PolicyConfigurationError, DEFAULT_POLICY_EXCLUSIONS, DENIAL_CODES } from '@tetherto/wdk'` | the same names from `@tetherto/wdk-policies` |
 
-Policies, rules, conditions, the evaluation context, simulation, denial codes and errors are unchanged.
+Policies, rules, conditions, the evaluation context, simulation, denial codes and errors are unchanged, except that unrecognized keys in policies, rules or option bags now throw `PolicyConfigurationError`.
 
 ## Policies
 
 Policies have two scopes — `project` and `account`. A project-scope policy applies globally by default, or only to the wallets named in its `wallet` field (`wallet: 'ethereum'` or `wallet: ['ethereum', 'ton']`). The `wallet` value is the same string passed to `registerWallet`. It might be a chain name like `"ethereum"`, but it could equally be `"treasury-cold"` or any label the consumer chose; the engine treats it as an opaque key. An account-scope policy must declare a `wallet` and targets specific accounts within it, identified by the full `account.path` (`accounts: ["m/44'/60'/0'/0/0"]` for the first Ethereum account), an integer index (`accounts: [0, 1]`) or an address (`accounts: [{ address: '0x19E7…' }]`) — index entries match accounts retrieved via `wdk.getAccount(wallet, index)`; path entries match either retrieval style; address entries match the account with that address however it was retrieved, including accounts that have no path or index. Evaluation is narrowest-first with `DENY` winning across scopes. Account-scope `ALLOW` rules can opt into `override_broader_scope: true` to short-circuit broader policies for explicit exceptions (e.g., treasury accounts). Conditions can be sync or async and may carry user-owned state via closures. Templates (`@tetherto/wdk-policy-templates`) and a portal UI for editing policies are coming in later phases.
+
+> **Breaking change:** unrecognized keys in a policy, rule or options object, such as `description`, now throw `PolicyConfigurationError`. Up to 1.0.0-beta.3 they were silently ignored.
 
 ### Account policy paths
 

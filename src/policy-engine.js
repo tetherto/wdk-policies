@@ -198,6 +198,7 @@ export default class PolicyEngine {
    * @throws {PolicyConfigurationError} If `options` is not a plain object.
    * @throws {PolicyConfigurationError} If `maxConditionTimeoutMs` is not a finite positive number.
    * @throws {PolicyConfigurationError} If `policyExclusions` is not an array of non-empty strings.
+   * @throws {PolicyConfigurationError} If `options` contains unrecognized keys.
    */
   constructor (options) {
     validateEngineOptions(options)

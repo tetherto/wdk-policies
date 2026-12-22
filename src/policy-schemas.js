@@ -49,7 +49,7 @@ const ruleSchema = z.object({
   conditions: z.array(conditionFunction),
   state: z.unknown().optional(),
   onSuccess: conditionFunction.optional()
-})
+}).strict()
 
 const walletField = z.union([
   z.string().min(1),
@@ -68,7 +68,7 @@ export const policySchema = z.object({
   wallet: walletField,
   accounts: z.array(accountIdentifier).nonempty().optional(),
   rules: z.array(ruleSchema).nonempty()
-}).superRefine((policy, ctx) => {
+}).strict().superRefine((policy, ctx) => {
   if (policy.scope === 'account') {
     if (policy.accounts === undefined) {
       ctx.addIssue({ code: 'custom', path: ['accounts'], message: "'accounts' is required when scope is 'account'" })
@@ -97,7 +97,7 @@ export const policySchema = z.object({
 export const registerOptionsSchema = z.object({
   state: z.record(z.string(), z.unknown()).optional(),
   conditionTimeoutMs: z.number().finite().positive().optional()
-}).optional()
+}).strict().optional()
 
 /**
  * Zod schema for the optional engine options bag accepted by the `WDK`
@@ -106,7 +106,7 @@ export const registerOptionsSchema = z.object({
 export const engineOptionsSchema = z.object({
   maxConditionTimeoutMs: z.number().finite().positive().optional(),
   policyExclusions: z.array(z.string().min(1)).optional()
-}).optional()
+}).strict().optional()
 
 /**
  * Normalises the wallet field of a parsed policy into an array of

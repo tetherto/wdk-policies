@@ -61,15 +61,15 @@ export const policySchema: z.ZodObject<{
         conditions: z.ZodArray<z.ZodCustom<any, any>>;
         state: z.ZodOptional<z.ZodUnknown>;
         onSuccess: z.ZodOptional<z.ZodCustom<any, any>>;
-    }, z.core.$strip>>;
-}, z.core.$strip>;
+    }, z.core.$strict>>;
+}, z.core.$strict>;
 /**
  * Zod schema for the optional `registerPolicy` options bag.
  */
 export const registerOptionsSchema: z.ZodOptional<z.ZodObject<{
     state: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
     conditionTimeoutMs: z.ZodOptional<z.ZodNumber>;
-}, z.core.$strip>>;
+}, z.core.$strict>>;
 /**
  * Zod schema for the optional engine options bag accepted by the `WDK`
  * and `PolicyEngine` constructors.
@@ -77,7 +77,7 @@ export const registerOptionsSchema: z.ZodOptional<z.ZodObject<{
 export const engineOptionsSchema: z.ZodOptional<z.ZodObject<{
     maxConditionTimeoutMs: z.ZodOptional<z.ZodNumber>;
     policyExclusions: z.ZodOptional<z.ZodArray<z.ZodString>>;
-}, z.core.$strip>>;
+}, z.core.$strict>>;
 export type ZodError = import("zod").ZodError;
 export type Policy = import("./policy-engine.js").Policy;
 import { z } from 'zod';
